@@ -44,14 +44,17 @@ An automated data pipeline and interactive dashboard to scrape historical course
 3. Wait (~5–10 mins) for `resobin_data.json` to download.
 
 ### 4. Generate Rankings & Dashboard
-Run `rank_courses.py` (automatically detects JSON files in the workspace or `~/Downloads`):
+Run `rank_courses.py` (automatically detects the standard JSON filenames in the workspace or `~/Downloads`). If the downloaded upcoming file has a suffix such as `(1)`, pass it explicitly:
 
 ```bash
 # Standard run
 python rank_courses.py --min-students 12 --no-aggregate
 
+# Use a suffixed upcoming file
+python rank_courses.py --upcoming "running_2026_sem2 (1).json" --min-students 12 --no-aggregate
+
 # With ResoBin descriptions and reviews
-python rank_courses.py --resobin resobin_data.json --min-students 12 --no-aggregate
+python rank_courses.py --upcoming "running_2026_sem2 (1).json" --resobin resobin_data.json --min-students 12 --no-aggregate
 ```
 
 #### CLI Options
@@ -69,5 +72,5 @@ python rank_courses.py --resobin resobin_data.json --min-students 12 --no-aggreg
 
 Open `output/dashboard.html` in any browser to explore the data:
 - **Metrics & Views:** Rank by `AA + AB %`, `AA %`, or `AB %`; toggle between **Semester-wise** and **Combined** views.
-- **Granular Filtering:** Filter by Year, Semester, Course Type (`Theory`, `Lab`, `Seminar`, etc.), Department, Course Level (`1xx`–`8xx`), Minimum Students, Spring 2026–27 Availability, Instructor Match, and Slot.
+- **Granular Filtering:** Filter by Year, Semester, Course Type (`Theory`, `Lab`, `Seminar`, etc.), Course Category, Department, Course Level (`1xx`–`8xx`), Minimum Students, Spring 2026–27 Availability, Instructor Match, and Slot. The Course Category filter also includes **No Advance Course**, which excludes courses categorized as Advanced Course.
 - **Search & Modals:** Instant keyword search across codes, titles, professors, and slots, plus modal popups for full ResoBin descriptions and student reviews.

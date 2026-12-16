@@ -1,5 +1,6 @@
 /**
- * Fetch all running courses for Year 2026-2027, Semester 2 (Spring) from IITB ASC.
+ * Fetch all running courses for Year 2026-2027, Semester 2 (Spring) from IITB ASC,
+ * including course category, instructors, slots, and venues.
  *
  * How to use:
  * 1. Open your logged-in ASC tab (https://asc.iitb.ac.in/acadmenu/index.jsp).

@@ -12,6 +12,7 @@ Outputs CSVs, an Excel workbook, and an interactive HTML dashboard in `output/`.
 
 import argparse
 from datetime import datetime
+from html import escape
 import json
 from pathlib import Path
 import re
@@ -96,6 +97,7 @@ def load_upcoming(upcoming_path: Path | None) -> dict[str, dict]:
             "dept": code.split()[0],
             "name": str(c.get("name", "")).strip(),
             "courseType": str(c.get("courseType", "")).strip(),
+            "courseCategory": str(c.get("courseCategory", "")).strip(),
             "instructor": format_instructors(str(c.get("instructor", ""))),
             "slot": ", ".join(dict.fromkeys(slots)),
             "slots": slots,
@@ -201,6 +203,7 @@ def load_records(
             "running_spring_26": bool(up),
             "spring_26_instructor": up_instr,
             "spring_26_slot": up.get("slot", "") if up else "",
+            "spring_26_course_category": up.get("courseCategory", "") if up else "",
             "prof_match": compare_instructors(past_instr, up_instr) if up else "",
             "resobin_description": rb.get("description", ""),
             "resobin_review_count": rb.get("review_count", 0),
@@ -243,6 +246,7 @@ def aggregate_courses(df: pd.DataFrame) -> pd.DataFrame:
             "running_spring_26": "first",
             "spring_26_instructor": "first",
             "spring_26_slot": "first",
+            "spring_26_course_category": "first",
             "resobin_description": "first",
             "resobin_review_count": "first",
             "prof_match": lambda s: "Same Prof"
@@ -301,6 +305,7 @@ def generate_dashboard(
             "running_spring_26",
             "spring_26_instructor",
             "spring_26_slot",
+            "spring_26_course_category",
             "prof_match",
             "sections",
             "total",
@@ -319,6 +324,7 @@ def generate_dashboard(
     course_types = sorted(
         t for t in (set(df_offerings["courseType"].dropna().unique().tolist()) | {v["courseType"] for v in upcoming_map.values()}) if t
     )
+    course_categories = sorted({v["courseCategory"] for v in upcoming_map.values() if v["courseCategory"]})
     slots = sorted({s for v in upcoming_map.values() for s in v.get("slots", []) if s})
     years = sorted(df_offerings["year"].dropna().unique().tolist(), reverse=True)
     semesters = sorted(df_offerings["semester"].dropna().unique().tolist())
@@ -372,6 +378,7 @@ def generate_dashboard(
     th {{ background: #0f172a; position: sticky; top: 0; font-weight: 600; color: var(--muted); white-space: nowrap; }}
     tr:hover td {{ background: rgba(56, 189, 248, 0.06); }}
     .num {{ text-align: right; font-variant-numeric: tabular-nums; }}
+    th.slot-col, td.slot-col {{ width: 110px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
     .pill {{
       display: inline-block; padding: 2px 8px; border-radius: 999px;
       background: rgba(34, 197, 94, 0.15); color: #4ade80; font-weight: 600;
@@ -423,7 +430,7 @@ def generate_dashboard(
       </div>
     </div>
     <div class="row">
-      <input type="search" id="search" placeholder="Search course code, name, or instructor..." />
+      <input type="search" id="search" placeholder="Search course code, name, instructor, category, or slot..." />
       <select id="year">
         <option value="">All Years</option>
         {"".join(f'<option value="{y}">{y}</option>' for y in years)}
@@ -435,6 +442,11 @@ def generate_dashboard(
       <select id="courseType">
         <option value="">All Types</option>
         {"".join(f'<option value="{t}">{t}</option>' for t in course_types)}
+      </select>
+      <select id="courseCategory">
+        <option value="">All Course Categories</option>
+        <option value="__no_advance_course__">No Advance Course</option>
+        {"".join(f'<option value="{escape(t, quote=True)}">{escape(t)}</option>' for t in course_categories)}
       </select>
       <select id="dept">
         <option value="">All Departments</option>
@@ -482,7 +494,8 @@ def generate_dashboard(
           <th>Course Name</th>
           <th id="periodCol">Year / Sem</th>
           <th>Type</th>
-          <th>Slot (26-27 S2)</th>
+          <th>Course Category (26-27 S2)</th>
+          <th class="slot-col">Slot (26-27 S2)</th>
           <th class="num">Total</th>
           <th class="num">AA</th>
           <th class="num">AA %</th>
@@ -526,6 +539,7 @@ def generate_dashboard(
   const yearEl = document.getElementById("year");
   const semEl = document.getElementById("semester");
   const typeEl = document.getElementById("courseType");
+  const categoryEl = document.getElementById("courseCategory");
   const deptEl = document.getElementById("dept");
   const levelEl = document.getElementById("level");
   const minEl = document.getElementById("minTotal");
@@ -551,7 +565,7 @@ def generate_dashboard(
     }});
   }});
 
-  [searchEl, yearEl, semEl, typeEl, deptEl, levelEl, minEl, springEl, profMatchEl, slotEl].forEach(el => {{
+  [searchEl, yearEl, semEl, typeEl, categoryEl, deptEl, levelEl, minEl, springEl, profMatchEl, slotEl].forEach(el => {{
     el.addEventListener("input", render);
     el.addEventListener("change", render);
   }});
@@ -619,6 +633,7 @@ def generate_dashboard(
           running_spring_26: r.running_spring_26,
           spring_26_instructor: r.spring_26_instructor,
           spring_26_slot: r.spring_26_slot,
+          spring_26_course_category: r.spring_26_course_category,
           matches: new Set(),
         }};
         byCode.set(r.code, agg);
@@ -647,6 +662,7 @@ def generate_dashboard(
     const year = yearEl.value ? parseInt(yearEl.value, 10) : null;
     const sem = semEl.value ? parseInt(semEl.value, 10) : null;
     const cType = typeEl.value;
+    const courseCategory = categoryEl.value;
     const dept = deptEl.value;
     const level = levelEl.value;
     const minTotal = parseInt(minEl.value, 10) || 0;
@@ -659,6 +675,8 @@ def generate_dashboard(
       if (year !== null && r.year !== year) return false;
       if (sem !== null && r.semester !== sem) return false;
       if (cType && r.courseType !== cType) return false;
+      if (courseCategory === "__no_advance_course__" && r.spring_26_course_category.trim().replace(/\.$/, "").toLowerCase() === "advanced course") return false;
+      if (courseCategory && courseCategory !== "__no_advance_course__" && r.spring_26_course_category !== courseCategory) return false;
       if (dept && r.dept !== dept) return false;
       if (level && getCourseLevel(r.code) !== level) return false;
       if (slotFilter) {{
@@ -666,7 +684,7 @@ def generate_dashboard(
         if (!slotList.includes(slotFilter)) return false;
       }}
       if (q) {{
-        const hay = `${{r.code}} ${{r.name}} ${{r.instructor}} ${{r.spring_26_instructor}} ${{r.spring_26_slot}}`.toLowerCase();
+        const hay = `${{r.code}} ${{r.name}} ${{r.instructor}} ${{r.spring_26_instructor}} ${{r.spring_26_course_category}} ${{r.spring_26_slot}}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }}
       return true;
@@ -685,13 +703,15 @@ def generate_dashboard(
     if ((onlySpring || profMatchFilter === "No Past Data") && minTotal === 0 && year === null && sem === null) {{
       const extra = UPCOMING_ONLY.filter(u => {{
         if (cType && u.courseType !== cType) return false;
+        if (courseCategory === "__no_advance_course__" && u.courseCategory.trim().replace(/\.$/, "").toLowerCase() === "advanced course") return false;
+        if (courseCategory && courseCategory !== "__no_advance_course__" && u.courseCategory !== courseCategory) return false;
         if (dept && u.dept !== dept) return false;
         if (level && getCourseLevel(u.code) !== level) return false;
         if (slotFilter && !(u.slots || []).includes(slotFilter)) return false;
-        if (q && !`${{u.code}} ${{u.name}} ${{u.instructor}} ${{u.slot}}`.toLowerCase().includes(q)) return false;
+        if (q && !`${{u.code}} ${{u.name}} ${{u.instructor}} ${{u.courseCategory}} ${{u.slot}}`.toLowerCase().includes(q)) return false;
         return true;
       }}).map(u => ({{
-        code: u.code, dept: u.dept, name: u.name, courseType: u.courseType,
+        code: u.code, dept: u.dept, name: u.name, courseType: u.courseType, spring_26_course_category: u.courseCategory,
         periodLabel: "2026 Sem 2", total: 0, AA: 0, AB: 0, AA_AB: 0,
         AA_pct: 0, AB_pct: 0, AA_AB_pct: 0,
         instructor: "-", running_spring_26: true,
@@ -715,7 +735,8 @@ def generate_dashboard(
         <td>${{esc(r.name)}}</td>
         <td><span class="badge">${{esc(r.periodLabel)}}</span></td>
         <td>${{esc(r.courseType)}}</td>
-        <td><span class="badge">${{esc(r.spring_26_slot || "-")}}</span></td>
+        <td>${{esc(r.spring_26_course_category || "-")}}</td>
+        <td class="slot-col" title="${{esc(r.spring_26_slot || "-")}}"><span class="badge">${{esc(r.spring_26_slot || "-")}}</span></td>
         <td class="num">${{r.total}}</td>
         <td class="num">${{r.AA}}</td>
         <td class="num">${{sortKey === "AA_pct" ? `<span class="pill">${{r.AA_pct.toFixed(1)}}%</span>` : r.AA_pct.toFixed(1) + "%"}}</td>
